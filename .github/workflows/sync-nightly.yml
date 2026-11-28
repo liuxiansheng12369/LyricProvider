@@ -73,7 +73,15 @@ jobs:
 
           if [[ "$BEHIND" -gt 0 ]]; then
             git merge --ff-only upstream/master || git merge --no-edit -X ours upstream/master
-            git push origin HEAD:master
+            # GITHUB_TOKEN 没有 workflows 权限：剥离上游对 .github/workflows 的改动，防止推送被拒
+            if ! git diff --quiet origin/master -- .github/workflows; then
+              git rm -r -q --ignore-unmatch .github/workflows >/dev/null 2>&1 || true
+              git checkout origin/master -- .github/workflows
+              git commit -q --amend --no-edit
+            fi
+            if ! git push origin HEAD:master > /tmp/push-master.log 2>&1; then
+              echo "::warning::master 回写失败（构建继续）：$(head -c 600 /tmp/push-master.log)"
+            fi
             echo "已同步到 $(git rev-parse --short HEAD)"
           fi
           echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -112,7 +120,9 @@ jobs:
           if [ "$CHANGED" = true ]; then
             git add thirdparty
             git commit -q -m "chore(thirdparty): 同步第三方源 $(date -u +%Y-%m-%d)" || true
-            git push origin HEAD:master
+            if ! git push origin HEAD:master > /tmp/push-tp.log 2>&1; then
+              echo "::warning::第三方源回写失败（构建继续）：$(head -c 600 /tmp/push-tp.log)"
+            fi
           fi
           echo "changed=$CHANGED" >> "$GITHUB_OUTPUT"
 
@@ -140,7 +150,7 @@ jobs:
 
       - name: 配置 Gradle 缓存
         if: steps.gate.outputs.build == 'true'
-        uses: gradle/actions/setup-gradle@v4
+        uses: actions/setup-gradle@v4
         with:
           gradle-version: wrapper
           cache-disabled: false
@@ -348,3 +358,4 @@ jobs:
           rm -f release.jks || true
           rm -rf collected-apks || true
           rm -f "$RUNNER_TEMP/catalog.pem" || true
+
