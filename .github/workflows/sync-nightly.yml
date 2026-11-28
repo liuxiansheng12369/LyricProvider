@@ -150,7 +150,7 @@ jobs:
 
       - name: 配置 Gradle 缓存
         if: steps.gate.outputs.build == 'true'
-        uses: actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: wrapper
           cache-disabled: false
