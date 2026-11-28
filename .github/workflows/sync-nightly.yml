@@ -358,4 +358,3 @@ jobs:
           rm -f release.jks || true
           rm -rf collected-apks || true
           rm -f "$RUNNER_TEMP/catalog.pem" || true
-
