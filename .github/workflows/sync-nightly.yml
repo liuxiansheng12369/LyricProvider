@@ -137,6 +137,40 @@ jobs:
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
           echo "本次是否构建：$BUILD"
 
+      - name: 计算版本号与更新说明
+        id: bump
+        if: steps.gate.outputs.build == 'true'
+        run: |
+          set -euo pipefail
+          OLD=/tmp/old-catalog.json
+          rm -f "$OLD"
+          if git fetch -q origin +refs/heads/store-catalog:refs/remotes/origin/store-catalog 2>/dev/null \
+             && git rev-parse --verify origin/store-catalog >/dev/null 2>&1; then
+            git show origin/store-catalog:catalog/stable.json > "$OLD" 2>/dev/null || rm -f "$OLD"
+          fi
+          ONLY_ARGS=""
+          if [ -f .github/trigger/bump-override ]; then
+            ONLY=$(sed -n '1p' .github/trigger/bump-override | tr -d '[:space:]')
+            BASE=$(sed -n '2p' .github/trigger/bump-override | tr -d '[:space:]')
+            if [ -n "$ONLY" ]; then ONLY_ARGS="--only $ONLY"; fi
+            if [ -n "$BASE" ]; then ONLY_ARGS="$ONLY_ARGS --base $BASE"; fi
+            git rm -qf .github/trigger/bump-override || true
+          fi
+          # 本次源码真有改动的模块版本号 +1，并写对应的更新说明；商店才会提示更新
+          python3 .github/scripts/bump_versions.py \
+            --catalog "$OLD" \
+            --tag "$(date -u +'%Y-%m-%d %H:%M')" $ONLY_ARGS
+          git add -A -- platform thirdparty universal .github/catalog-notes .github/trigger
+          if git diff --cached --quiet; then
+            echo "本次没有模块需要升版本"
+          else
+            git commit -q -m "chore(release): 有改动模块版本号递增（$(date -u +%Y-%m-%d)）"
+            if ! git push origin HEAD:master > /tmp/push-bump.log 2>&1; then
+              echo "::warning::版本号提交回写失败（构建继续）：$(head -c 400 /tmp/push-bump.log)"
+            fi
+            git --no-pager log --oneline -1
+          fi
+
       - name: 配置 JDK 21
         if: steps.gate.outputs.build == 'true'
         uses: actions/setup-java@v4
@@ -312,7 +346,7 @@ jobs:
             --notes-dir .github/catalog-notes \
             --repo "${{ github.repository }}" \
             --tag "build-${{ steps.stamp.outputs.tag }}" \
-            --commit "${{ github.sha }}" \
+            --commit "$(git rev-parse HEAD)" \
             --key "$RUNNER_TEMP/catalog.pem" \
             --key-id cll-catalog-liuxiansheng-2026a \
             --revision "$REV" \
