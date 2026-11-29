@@ -15,8 +15,8 @@ android {
     defaultConfig {
         applicationId = "io.github.proify.lyricon.cmprovider"
         minSdk = 28
-        versionCode = 10
-        versionName = "1.20"
+        versionCode = 11
+        versionName = "1.21"
     }
 }
 

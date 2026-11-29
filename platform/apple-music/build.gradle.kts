@@ -14,8 +14,8 @@ android {
 
     defaultConfig {
         applicationId = "io.github.proify.lyricon.amprovider"
-        versionCode = 7
-        versionName = "1.0.31"
+        versionCode = 8
+        versionName = "1.0.32"
     }
 }
 
