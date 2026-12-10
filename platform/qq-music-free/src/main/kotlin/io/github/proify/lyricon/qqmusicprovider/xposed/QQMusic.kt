@@ -58,7 +58,14 @@ object QQMusic : YukiBaseHooker() {
     private const val EXTRA_TEMPLATE = "android.template"
 
     /** 媒体样式模板类名。 */
-    private const val TEMPLATE_MEDIA_STYLE = "android.app.Notification\$MediaStyle"
+    private const val TEMPLATE_MEDIA_STYLE = "android.app.Notification\\$MediaStyle"
+
+    /**
+     * 从这个版本起，简洁版自己创建 framework 媒体会话
+     * （`QQMusicConfigNew.createFwkMediaSession`），通知里自带 `android.mediaSession`
+     * 令牌。此后的版本本模块不再补令牌，免得两套令牌抢同一张通知的会话绑定。
+     */
+    private const val VERSION_WITH_OWN_SESSION = "1.1.5"
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -111,7 +118,52 @@ object QQMusic : YukiBaseHooker() {
         hookMediaSession()
         hookTrackChange()
         hookLyricRequest()
-        hookMediaNotification()
+
+        if (shouldPatchMediaSessionToken()) {
+            hookMediaNotification()
+        } else {
+            YLog.info(
+                tag = TAG,
+                msg = "App " + appVersionName() + " 自带媒体会话，跳过通知令牌补丁"
+            )
+        }
+    }
+
+    /** 简洁版当前安装的 versionName，取不到时返回空串。 */
+    private fun appVersionName(): String {
+        val context = application ?: hostApplication ?: return ""
+
+        return runCatching {
+            context.packageManager
+                .getPackageInfo(Constants.MUSIC_PACKAGE_NAME, 0)
+                .versionName
+                .orEmpty()
+        }.getOrDefault("")
+    }
+
+    /**
+     * 只有 App 还没自带 framework 媒体会话时才补令牌。
+     *
+     * 版本号按段逐位比较：低于 1.1.5 返回 true（补丁生效，老版本靠它出岛），
+     * 1.1.5 及以上返回 false（让 App 自己走）。拿不到版本号按老行为处理。
+     */
+    private fun shouldPatchMediaSessionToken(): Boolean {
+        val current = appVersionName()
+            .split('.')
+            .mapNotNull { it.toIntOrNull() }
+
+        if (current.isEmpty()) return true
+
+        val gate = VERSION_WITH_OWN_SESSION.split('.').map { it.toInt() }
+
+        for (index in 0 until maxOf(current.size, gate.size)) {
+            val left = current.getOrElse(index) { 0 }
+            val right = gate.getOrElse(index) { 0 }
+
+            if (left != right) return left < right
+        }
+
+        return false
     }
 
     private fun ensureProvider(): LyriconProvider? {
@@ -158,11 +210,14 @@ object QQMusic : YukiBaseHooker() {
 
         playbackState.hook {
             after {
-                captureSessionToken(instanceOrNull)
+                val state = args[0] as? PlaybackState ?: return@after
+
+                // 只认正在播放的那个会话的令牌，避免闲置会话（state=null）把令牌抢走
+                if (state.state == PlaybackState.STATE_PLAYING) {
+                    captureSessionToken(instanceOrNull)
+                }
 
                 runCatching {
-                    val state = args[0] as? PlaybackState ?: return@runCatching
-
                     if (state.state == PlaybackState.STATE_PLAYING) {
                         pendingPauseJob?.cancel()
                         pendingPauseJob = null
@@ -283,40 +338,60 @@ object QQMusic : YukiBaseHooker() {
             return
         }
 
-        val trackMethod = sessionClass.declaredMethods.firstOrNull {
-            it.parameterTypes.size == 3 &&
-                    it.parameterTypes[0] == classOf<Long>() &&
-                    it.parameterTypes[1] == classOf<String>() &&
-                    it.parameterTypes[2] == classOf<String>()
+        // 兼容两种参数布局，避免 App 升级调整签名后整条取词链路直接失效：
+        //   A（1.1.0 及更早）：(long songId, String title, String artist)
+        //   B（1.1.5 起）：    (String title, String artist, long songId)
+        // 只按"3 个参数 + 恰好 2 个 String + 1 个 Long"识别，不锁死参数位次。
+        val trackMethods = sessionClass.declaredMethods.filter { method ->
+            val types = method.parameterTypes
+
+            !method.isSynthetic &&
+                    types.size == 3 &&
+                    types.count { it == classOf<String>() } == 2 &&
+                    types.count { it == classOf<Long>() } == 1
         }
 
-        if (trackMethod == null) {
+        if (trackMethods.isEmpty()) {
             YLog.error(tag = TAG, msg = "HostMediaSession track method not found")
             return
         }
 
-        trackMethod.hook {
-            before {
-                pendingSnapshot = snapshotLyricDir()
+        trackMethods.forEach { trackMethod ->
+            // Long 在首位是旧布局，其余为新布局
+            val idLeading = trackMethod.parameterTypes[0] == classOf<Long>()
+            val layout = if (idLeading) "id-first" else "id-last"
+
+            trackMethod.hook {
+                before {
+                    pendingSnapshot = snapshotLyricDir()
+                }
+                after {
+                    val title = (if (idLeading) args[1] else args[0]) as? String
+                        ?: return@after
+                    val artist = (if (idLeading) args[2] else args[1]) as? String
+
+                    val key = title + "|" + (artist ?: "")
+
+                    if (key == lastTrackKey) return@after
+
+                    lastTrackKey = key
+                    currentTitle = title
+                    currentArtist = artist
+
+                    YLog.info(
+                        tag = TAG,
+                        msg = "track($layout): " + title + " / " + artist
+                    )
+
+                    loadCachedLyric(pendingSnapshot)
+                }
             }
-            after {
-                val title = args[1] as? String ?: return@after
-                val artist = args[2] as? String
 
-                val key = title + "|" + (artist ?: "")
-
-                if (key == lastTrackKey) return@after
-
-                lastTrackKey = key
-                currentTitle = title
-                currentArtist = artist
-
-                YLog.info(tag = TAG, msg = "track: $title / $artist")
-
-                loadCachedLyric(pendingSnapshot)
-            }
+            YLog.info(
+                tag = TAG,
+                msg = "track change hooked: " + trackMethod.name + " (" + layout + ")"
+            )
         }
-        YLog.info(tag = TAG, msg = "track change hooked")
     }
 
     /**
