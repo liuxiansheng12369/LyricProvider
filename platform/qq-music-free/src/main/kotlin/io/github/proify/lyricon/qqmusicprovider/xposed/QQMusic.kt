@@ -58,7 +58,7 @@ object QQMusic : YukiBaseHooker() {
     private const val EXTRA_TEMPLATE = "android.template"
 
     /** 媒体样式模板类名。 */
-    private const val TEMPLATE_MEDIA_STYLE = "android.app.Notification\\$MediaStyle"
+    private const val TEMPLATE_MEDIA_STYLE = "android.app.Notification\$MediaStyle"
 
     /**
      * 从这个版本起，简洁版自己创建 framework 媒体会话
