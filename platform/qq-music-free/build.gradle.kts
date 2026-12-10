@@ -14,8 +14,8 @@ android {
 
     defaultConfig {
         applicationId = "io.github.proify.lyricon.qqmusicprovider"
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
     }
 }
 
