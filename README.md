@@ -27,6 +27,7 @@
 | Apple Music                                                              | `apple-music`   | 支持逐字、翻译、背景人声、对唱格式歌词    |
 | 网易云音乐/荣耀版                                                        | `163-music`     | 支持逐字歌词、翻译歌词                    |
 | QQ 音乐                                                                  | `qq-music`      | 支持逐字歌词、翻译歌词                    |
+| 小米音乐                                                                 | `xiaomi-music`  | 支持逐字歌词、翻译歌词                    |
 | QQ 音乐简洁版                                                            | `qq-music-free` | 支持逐字歌词、翻译歌词                    |
 | QQ 音乐 HD                                                               | `qq-music-hd`   | 支持逐字歌词、翻译歌词                    |
 | 波点音乐                                                                 | `bodian`        | 支持逐字歌词，翻译歌词                    |
@@ -66,6 +67,8 @@
 - [NeriPlayer](https://github.com/cwuom/NeriPlayer)
 - [流声音乐](https://github.com/bileizhen/CurrentMusicX)
 - [CPPlayer](https://github.com/Aurora-Nasa-1/CPPlayer-KMP)
+- [BakaMusic](https://github.com/Zencok/BakaMusic)
+- [AuraPlayer](https://github.com/ColdP/AuraPlayer)
 
 #### 已适配了但没有你的播放器？请[提交 issue](https://github.com/tomakino/LyricProvider/issues)。
    
