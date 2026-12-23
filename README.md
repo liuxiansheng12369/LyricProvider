@@ -13,10 +13,15 @@
 ![QQ Group](https://img.shields.io/github/last-commit/tomakino/LyricProvider?style=flat)
 
 <a href="https://qm.qq.com/q/IXif8Zi0Iq"><img src="https://img.shields.io/badge/QQ交流群-0084FF?style=flat&logo=qq&logoColor=white" alt="QQ Group"></a>
-  
-<p align="left">
-  <a href="README-English.md"><img src="https://img.shields.io/badge/Document-English-red.svg" alt="EN"></a>
-</p>
+
+这个项目是一个负责把各平台歌词数据，解析转换为统一格式，供不同订阅者接收。
+
+## 数据结构
+- 逐字歌词
+- 翻译
+- 罗马音
+- 对唱格式
+- 背景人声
 
 ## 🎵 支持平台
 
@@ -80,7 +85,7 @@
    安装包。
 2. **激活**：安装后进入 **LSPosed 管理器**，勾选启用 **对应提供者**。
 3. **配置作用域**：在 LSPosed 中勾选你需要获取歌词的音乐 App（如 Apple Music、网易云等）。
-4. **生效**：强行停止并重新打开对应的音乐 App 即可体验。
+4. **生效**：强行停止并重新打开对应的音乐 App 即可测试。
 
 ---
 
